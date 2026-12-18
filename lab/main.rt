@@ -1,59 +1,329 @@
 #![dialect(Rust)]
 use std::time::Instant;
 
-#[inline(never)]
+// Each signed byte product has magnitude at most 16384. Even a partial
+// sum spanning the entire supported row stays within 2^30.
+fn valid_shape(weights: usize, k: usize, rows: usize) -> bool {
+    k > 0 && k <= 65536 && weights % k == 0 && weights / k == rows
+}
+
 fn gemv(w: &[i8], x: &[i8], y: &mut [i32], lanes: usize) {
+    assert!(valid_shape(w.len(), x.len(), y.len()));
+    match lanes {
+        1 => gemv1(w, x, y),
+        2 => gemv2(w, x, y),
+        4 => gemv4(w, x, y),
+        8 => gemv8(w, x, y),
+        _ => panic!("unsupported accumulator count"),
+    }
+}
+
+#[inline(never)]
+fn gemv1(w: &[i8], x: &[i8], y: &mut [i32]) {
     let k = x.len();
-    assert!(k > 0 && k <= 65536 && w.len() == k * y.len());
     for row in 0..y.len() {
-        let mut acc = [0i32; 8];
+        let base = row * k;
+        let mut a0 = 0i32;
         let mut i = 0;
-        while i + lanes <= k {
-            for j in 0..lanes {
-                acc[j] += w[row*k+i+j] as i32 * x[i+j] as i32;
-            }
-            i += lanes;
-        }
         while i < k {
-            acc[0] += w[row*k+i] as i32 * x[i] as i32;
+            a0 += w[base + i] as i32 * x[i] as i32;
             i += 1;
         }
-        y[row] = acc.iter().sum();
+        y[row] = a0;
+    }
+}
+
+#[inline(never)]
+fn gemv2(w: &[i8], x: &[i8], y: &mut [i32]) {
+    let k = x.len();
+    for row in 0..y.len() {
+        let base = row * k;
+        let mut a0 = 0i32;
+        let mut a1 = 0i32;
+        let mut i = 0;
+        while i + 2 <= k {
+            a0 += w[base + i] as i32 * x[i] as i32;
+            a1 += w[base + i + 1] as i32 * x[i + 1] as i32;
+            i += 2;
+        }
+        while i < k {
+            a0 += w[base + i] as i32 * x[i] as i32;
+            i += 1;
+        }
+        y[row] = a0 + a1;
+    }
+}
+
+#[inline(never)]
+fn gemv4(w: &[i8], x: &[i8], y: &mut [i32]) {
+    let k = x.len();
+    for row in 0..y.len() {
+        let base = row * k;
+        let mut a0 = 0i32;
+        let mut a1 = 0i32;
+        let mut a2 = 0i32;
+        let mut a3 = 0i32;
+        let mut i = 0;
+        while i + 4 <= k {
+            a0 += w[base + i] as i32 * x[i] as i32;
+            a1 += w[base + i + 1] as i32 * x[i + 1] as i32;
+            a2 += w[base + i + 2] as i32 * x[i + 2] as i32;
+            a3 += w[base + i + 3] as i32 * x[i + 3] as i32;
+            i += 4;
+        }
+        while i < k {
+            a0 += w[base + i] as i32 * x[i] as i32;
+            i += 1;
+        }
+        y[row] = (a0 + a1) + (a2 + a3);
+    }
+}
+
+#[inline(never)]
+fn gemv8(w: &[i8], x: &[i8], y: &mut [i32]) {
+    let k = x.len();
+    for row in 0..y.len() {
+        let base = row * k;
+        let mut a0 = 0i32;
+        let mut a1 = 0i32;
+        let mut a2 = 0i32;
+        let mut a3 = 0i32;
+        let mut a4 = 0i32;
+        let mut a5 = 0i32;
+        let mut a6 = 0i32;
+        let mut a7 = 0i32;
+        let mut i = 0;
+        while i + 8 <= k {
+            a0 += w[base + i] as i32 * x[i] as i32;
+            a1 += w[base + i + 1] as i32 * x[i + 1] as i32;
+            a2 += w[base + i + 2] as i32 * x[i + 2] as i32;
+            a3 += w[base + i + 3] as i32 * x[i + 3] as i32;
+            a4 += w[base + i + 4] as i32 * x[i + 4] as i32;
+            a5 += w[base + i + 5] as i32 * x[i + 5] as i32;
+            a6 += w[base + i + 6] as i32 * x[i + 6] as i32;
+            a7 += w[base + i + 7] as i32 * x[i + 7] as i32;
+            i += 8;
+        }
+        while i < k {
+            a0 += w[base + i] as i32 * x[i] as i32;
+            i += 1;
+        }
+        y[row] = ((a0 + a1) + (a2 + a3)) + ((a4 + a5) + (a6 + a7));
     }
 }
 
 fn fixture(n: usize, seed: usize) -> Vec<i8> {
-    let mut v = Vec::new();
+    let mut v = Vec::with_capacity(n);
     for i in 0..n {
         v.push(((i*73 + i/17 + seed*37) % 256) as i8);
     }
     v
 }
 
+fn oracle(w: &[i8], x: &[i8], rows: usize) -> Vec<i32> {
+    let mut expected = Vec::with_capacity(rows);
+    for r in 0..rows {
+        let mut total = 0i64;
+        for c in 0..x.len() {
+            total += i64::from(x[c]) * i64::from(w[r * x.len() + c]);
+        }
+        assert!(total >= -2147483648 && total <= 2147483647);
+        expected.push(total as i32);
+    }
+    expected
+}
+
+fn check_case(w: &[i8], x: &[i8], rows: usize, family: usize, case: usize) {
+    let k = x.len();
+    assert!(valid_shape(w.len(), k, rows));
+    let expected = oracle(w, x, rows);
+    for lanes in [1usize, 2, 4, 8] {
+        // Outside the reachable output range, including for all-zero rows.
+        let mut y = vec![2147483647i32; rows];
+        gemv(w, x, &mut y, lanes);
+        for row in 0..rows {
+            assert_eq!(expected[row], y[row],
+                "family={family} case={case} k={k} lanes={lanes} row={row}");
+        }
+    }
+}
+
+fn extreme_rows(k: usize) -> Vec<i8> {
+    let mut w = vec![0i8; 5 * k];
+    for c in 0..k {
+        w[c] = -128;
+        w[k + c] = 127;
+        // Opposite large lane sums cancel exactly for even widths.
+        w[2 * k + c] = if c % 2 == 0 { 127 } else { -127 };
+        // Leave row three zero. Row four exercises sparse blocks and tails.
+        if c % 17 == 0 || c + 1 == k {
+            w[4 * k + c] = if c % 2 == 0 { -128 } else { 127 };
+        }
+    }
+    w
+}
+
+fn check_extremes(k: usize) {
+    let w = extreme_rows(k);
+    let x = vec![-128i8; k];
+    check_case(&w, &x, 5, 1, k);
+}
+
+fn check_impulses(k: usize) {
+    let w = fixture(3 * k, 31);
+    let mut x = vec![0i8; k];
+    for c in 0..k {
+        x[c] = if c % 2 == 0 { -128 } else { 127 };
+        check_case(&w, &x, 3, 2, c);
+        x[c] = 0;
+    }
+}
+
+fn byte_pairs() -> (Vec<i8>, Vec<i8>) {
+    // Each column fixes x and visits every possible weight across rows.
+    let mut x = Vec::new();
+    let mut w = Vec::new();
+    for c in 0..256usize {
+        x.push(c as i8);
+    }
+    for r in 0..256usize {
+        for c in 0..256usize {
+            w.push(((r + c) % 256) as i8);
+        }
+    }
+    (w, x)
+}
+
+fn check_kernels() {
+    for k in 1..25usize {
+        let w = fixture(3 * k, 19);
+        let x = fixture(k, 7);
+        check_case(&w, &x, 3, 0, k);
+        check_extremes(k);
+        check_impulses(k);
+    }
+    for k in 65528..65537usize {
+        check_extremes(k);
+    }
+    let (w, x) = byte_pairs();
+    check_case(&w, &x, 256, 3, 0);
+}
+
+fn candidate(trial: usize, slot: usize) -> usize {
+    (trial + slot) % 4
+}
+
+fn trial_input(k: usize, trial: usize) -> Vec<i8> {
+    assert!(trial < 16);
+    fixture(k, 5 + trial)
+}
+
+fn run_round(w: &[i8], m: usize, k: usize, trial: usize, timed: bool) -> [i128; 4] {
+    let x = trial_input(k, trial);
+    let expected = oracle(w, &x, m);
+    let mut ns = [0i128; 4];
+    for slot in 0..4 {
+        let index = candidate(trial, slot);
+        let lanes = 1usize << index;
+        let mut y = vec![2147483647i32; m];
+        if timed {
+            let start = Instant::now();
+            gemv(w, &x, &mut y, lanes);
+            ns[index] = start.elapsed().as_nanos() as i128;
+        } else {
+            gemv(w, &x, &mut y, lanes);
+        }
+        assert_eq!(expected, y, "m={m} k={k} trial={trial} lanes={lanes}");
+    }
+    ns
+}
+
+// Score twice the median within-trial difference from the scalar kernel.
+// Duration nanoseconds and sums of two differences fit in signed i128.
+fn select_lanes(training: &[[i128; 4]; 8]) -> usize {
+    let mut best = 0i128;
+    let mut lanes = 1usize;
+    for index in 1..4 {
+        let mut delta = [0i128; 8];
+        for t in 0..8 {
+            delta[t] = training[t][index] - training[t][0];
+        }
+        delta.sort();
+        let score = delta[3] + delta[4];
+        if score < best {
+            best = score;
+            lanes = 1usize << index;
+        }
+    }
+    lanes
+}
+
+// Peak requested vector payload: one weight matrix, one input,
+// one i32 oracle vector and one i32 output. Excludes allocator overhead.
+const PAYLOAD_LIMIT: usize = 48 * 1024 * 1024;
+
+fn fits_workload(m: usize, k: usize) -> bool {
+    m > 0 && k > 0 && k <= 65536 && m <= (PAYLOAD_LIMIT - k) / (k + 8)
+}
+
+// The legacy fixture repeats every 2176 bytes. Use a deterministic
+// xorshift32 stream for projection weights to avoid repeated aligned rows.
+fn weights(n: usize, seed: usize, projection: bool) -> Vec<i8> {
+    if !projection {
+        return fixture(n, seed);
+    }
+    let mut state = seed as u32;
+    let mut w = Vec::with_capacity(n);
+    for _ in 0..n {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        w.push((state >> 24) as i8);
+    }
+    w
+}
+
+fn measure_shape(m: usize, k: usize, projection: bool) {
+    assert!(fits_workload(m, k), "workload exceeds bounds m={m} k={k}");
+    let mut training = [[0i128; 4]; 8];
+    {
+        let w = weights(m * k, 13, projection);
+        for t in 12..16 {
+            run_round(&w, m, k, t, false);
+        }
+        for t in 0..8 {
+            training[t] = run_round(&w, m, k, t, true);
+        }
+    }
+    let selected = select_lanes(&training);
+    eprintln!("pick,{m},{k},{selected}");
+    let w = weights(m * k, 29, projection);
+    let mut holdout = [[0i128; 4]; 4];
+    for t in 8..12 {
+        holdout[t - 8] = run_round(&w, m, k, t, true);
+    }
+
+    for t in 0..12 {
+        let ns = if t < 8 { training[t] } else { holdout[t - 8] };
+        for slot in 0..4 {
+            let index = candidate(t, slot);
+            let lanes = 1usize << index;
+            let elapsed = ns[index];
+            println!("{m},{k},{t},{lanes},{elapsed}");
+        }
+    }
+}
+
 fn main() {
+    check_kernels();
     for k in [1usize, 7, 31, 257, 1024, 4096] {
         let m = if k < 1000 { 17 } else { 1024 };
-        let w = fixture(m*k, 13);
-        let mut x = fixture(k, 5);
-        let mut y = vec![0i32; m];
-        for trial in 0..12usize {
-            x[0] = (trial*23) as i8;
-            let mut expected = Vec::new();
-            for r in 0..m {
-                let mut total = 0i64;
-                for c in 0..k {
-                    total += i64::from(x[c]) * i64::from(w[r*k+c]);
-                }
-                expected.push(total as i32);
-            }
-            for index in 0..4 {
-                let lanes = 1usize << ((index+trial)%4);
-                let start = Instant::now();
-                gemv(&w, &x, &mut y, lanes);
-                let elapsed = start.elapsed().as_nanos();
-                assert_eq!(expected, y);
-                println!("{m},{k},{trial},{lanes},{elapsed}");
-            }
-        }
+        measure_shape(m, k, false);
+    }
+    for (m, k) in [
+        (256usize, 768usize), (3072, 768), (768, 3072),
+        (4096, 1024), (1025, 4099), (11008, 4096), (4096, 11008),
+    ] {
+        measure_shape(m, k, true);
     }
 }

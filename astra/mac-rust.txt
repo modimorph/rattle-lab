@@ -1,0 +1,4 @@
+513x257 median scalar_ns/tile4_ns 1.352 tile wins 24/24
+1027x1024 median scalar_ns/tile4_ns 2.386 tile wins 23/24
+1027x1537 median scalar_ns/tile4_ns 1.132 tile wins 20/24
+1027x4096 median scalar_ns/tile4_ns 1.566 tile wins 22/24

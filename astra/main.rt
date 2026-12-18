@@ -1,0 +1,90 @@
+#![dialect(Rust)]
+use std::time::Instant;
+
+#[inline(never)]
+fn scalar(w: &[i8], x: &[i8], y: &mut [i32]) {
+    let k = x.len();
+    assert!(k > 0 && k <= 65536 && w.len() == k*y.len());
+    for r in 0..y.len() {
+        let mut sum = 0i32;
+        for j in 0..k {
+            sum += w[r*k+j] as i32 * x[j] as i32;
+        }
+        y[r] = sum;
+    }
+}
+
+#[inline(never)]
+fn tile4(w: &[i8], x: &[i8], y: &mut [i32]) {
+    let k = x.len();
+    assert!(k > 0 && k <= 65536 && w.len() == k*y.len());
+    let mut r = 0;
+    while r+4 <= y.len() {
+        let rows = &w[r*k..(r+4)*k];
+        let mut a = 0i32;
+        let mut b = 0i32;
+        let mut c = 0i32;
+        let mut d = 0i32;
+        for j in 0..k {
+            let v = x[j] as i32;
+            a += rows[j] as i32 * v;
+            b += rows[k+j] as i32 * v;
+            c += rows[2*k+j] as i32 * v;
+            d += rows[3*k+j] as i32 * v;
+        }
+        y[r] = a;
+        y[r+1] = b;
+        y[r+2] = c;
+        y[r+3] = d;
+        r += 4;
+    }
+    if r < y.len() {
+        scalar(&w[r*k..], x, &mut y[r..]);
+    }
+}
+
+fn data(n: usize, seed: usize) -> Vec<i8> {
+    let mut state = seed;
+    let mut out = Vec::new();
+    for _i in 0..n {
+        state = (state*48271) % 2147483647;
+        out.push(state as i8);
+    }
+    out
+}
+
+fn main() {
+    for m in [0usize,1,2,3,4,5,6,7] {
+        for k in [1usize,7,16,31,65536] {
+            let mut y = vec![1i32; m];
+            tile4(&vec![-128i8; m*k], &vec![-128i8; k], &mut y);
+            assert_eq!(y,vec![16384i32*k as i32; m]);
+        }
+    }
+    for k in [257usize,1024,1537,4096] {
+        let m = if k == 257 { 513usize } else { 1027usize };
+        let w = data(m*k, 137);
+        let mut y = vec![0i32; m];
+        for t in 0..36usize {
+            let x = data(k, 43+t*151);
+            let mut expected = Vec::new();
+            for r in 0..m {
+                let mut sum = 0i64;
+                for j in 0..k {
+                    sum += x[j] as i64 * w[r*k+j] as i64;
+                }
+                expected.push(sum as i32);
+            }
+            for pos in 0..2usize {
+                let method = (pos+t)%2;
+                for i in 0..m { y[i] = expected[i]+1; }
+                let start = Instant::now();
+                if method == 0 { scalar(&w,&x,&mut y); }
+                else { tile4(&w,&x,&mut y); }
+                let ns = start.elapsed().as_nanos();
+                assert_eq!(y,expected);
+                println!("{m},{k},{t},{method},{ns}");
+            }
+        }
+    }
+}
