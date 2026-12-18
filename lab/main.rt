@@ -112,6 +112,163 @@ fn gemv8(w: &[i8], x: &[i8], y: &mut [i32]) {
     }
 }
 
+// Candidate order also breaks ties. Each pair is (rows, lanes per row).
+const CONFIGS: [(usize, usize); 8] = [
+    (1, 1), (1, 2), (1, 4), (1, 8),
+    (2, 1), (2, 2), (4, 1), (4, 2),
+];
+
+fn execute(w: &[i8], x: &[i8], y: &mut [i32], tile: usize, lanes: usize) {
+    if tile == 1 {
+        gemv(w, x, y, lanes);
+        return;
+    }
+    assert!(valid_shape(w.len(), x.len(), y.len()));
+    match (tile, lanes) {
+        (2, 1) => tile2x1(w, x, y),
+        (2, 2) => tile2x2(w, x, y),
+        (4, 1) => tile4x1(w, x, y),
+        (4, 2) => tile4x2(w, x, y),
+        _ => panic!("unsupported row tile or lane count"),
+    }
+}
+
+// Share each input load across complete row tiles. Leftover rows use
+// the corresponding single-row kernel, with no padding or scratch matrix.
+#[inline(never)]
+fn tile2x1(w: &[i8], x: &[i8], y: &mut [i32]) {
+    let k = x.len();
+    let mut row = 0;
+    while row + 2 <= y.len() {
+        let base = row * k;
+        let mut a00 = 0i32;
+        let mut a10 = 0i32;
+        let mut i = 0;
+        while i < k {
+            let x0 = x[i] as i32;
+            a00 += w[base + i] as i32 * x0;
+            a10 += w[base + k + i] as i32 * x0;
+            i += 1;
+        }
+        y[row] = a00;
+        y[row + 1] = a10;
+        row += 2;
+    }
+    if row < y.len() {
+        gemv1(&w[row * k..], x, &mut y[row..]);
+    }
+}
+
+#[inline(never)]
+fn tile2x2(w: &[i8], x: &[i8], y: &mut [i32]) {
+    let k = x.len();
+    let mut row = 0;
+    while row + 2 <= y.len() {
+        let base = row * k;
+        let mut a00 = 0i32;
+        let mut a01 = 0i32;
+        let mut a10 = 0i32;
+        let mut a11 = 0i32;
+        let mut i = 0;
+        while i + 2 <= k {
+            let x0 = x[i] as i32;
+            a00 += w[base + i] as i32 * x0;
+            a10 += w[base + k + i] as i32 * x0;
+            let x1 = x[i + 1] as i32;
+            a01 += w[base + i + 1] as i32 * x1;
+            a11 += w[base + k + i + 1] as i32 * x1;
+            i += 2;
+        }
+        if i < k {
+            let x0 = x[i] as i32;
+            a00 += w[base + i] as i32 * x0;
+            a10 += w[base + k + i] as i32 * x0;
+        }
+        y[row] = a00 + a01;
+        y[row + 1] = a10 + a11;
+        row += 2;
+    }
+    if row < y.len() {
+        gemv2(&w[row * k..], x, &mut y[row..]);
+    }
+}
+
+#[inline(never)]
+fn tile4x1(w: &[i8], x: &[i8], y: &mut [i32]) {
+    let k = x.len();
+    let mut row = 0;
+    while row + 4 <= y.len() {
+        let base = row * k;
+        let mut a00 = 0i32;
+        let mut a10 = 0i32;
+        let mut a20 = 0i32;
+        let mut a30 = 0i32;
+        let mut i = 0;
+        while i < k {
+            let x0 = x[i] as i32;
+            a00 += w[base + i] as i32 * x0;
+            a10 += w[base + k + i] as i32 * x0;
+            a20 += w[base + 2 * k + i] as i32 * x0;
+            a30 += w[base + 3 * k + i] as i32 * x0;
+            i += 1;
+        }
+        y[row] = a00;
+        y[row + 1] = a10;
+        y[row + 2] = a20;
+        y[row + 3] = a30;
+        row += 4;
+    }
+    if row < y.len() {
+        gemv1(&w[row * k..], x, &mut y[row..]);
+    }
+}
+
+#[inline(never)]
+fn tile4x2(w: &[i8], x: &[i8], y: &mut [i32]) {
+    let k = x.len();
+    let mut row = 0;
+    while row + 4 <= y.len() {
+        let base = row * k;
+        let mut a00 = 0i32;
+        let mut a01 = 0i32;
+        let mut a10 = 0i32;
+        let mut a11 = 0i32;
+        let mut a20 = 0i32;
+        let mut a21 = 0i32;
+        let mut a30 = 0i32;
+        let mut a31 = 0i32;
+        let mut i = 0;
+        while i + 2 <= k {
+            let x0 = x[i] as i32;
+            a00 += w[base + i] as i32 * x0;
+            a10 += w[base + k + i] as i32 * x0;
+            a20 += w[base + 2 * k + i] as i32 * x0;
+            a30 += w[base + 3 * k + i] as i32 * x0;
+            let x1 = x[i + 1] as i32;
+            a01 += w[base + i + 1] as i32 * x1;
+            a11 += w[base + k + i + 1] as i32 * x1;
+            a21 += w[base + 2 * k + i + 1] as i32 * x1;
+            a31 += w[base + 3 * k + i + 1] as i32 * x1;
+            i += 2;
+        }
+        if i < k {
+            let x0 = x[i] as i32;
+            a00 += w[base + i] as i32 * x0;
+            a10 += w[base + k + i] as i32 * x0;
+            a20 += w[base + 2 * k + i] as i32 * x0;
+            a30 += w[base + 3 * k + i] as i32 * x0;
+        }
+        y[row] = a00 + a01;
+        y[row + 1] = a10 + a11;
+        y[row + 2] = a20 + a21;
+        y[row + 3] = a30 + a31;
+        row += 4;
+    }
+    if row < y.len() {
+        gemv2(&w[row * k..], x, &mut y[row..]);
+    }
+}
+
 fn fixture(n: usize, seed: usize) -> Vec<i8> {
     let mut v = Vec::with_capacity(n);
     for i in 0..n {
@@ -137,13 +294,13 @@ fn check_case(w: &[i8], x: &[i8], rows: usize, family: usize, case: usize) {
     let k = x.len();
     assert!(valid_shape(w.len(), k, rows));
     let expected = oracle(w, x, rows);
-    for lanes in [1usize, 2, 4, 8] {
+    for (tile, lanes) in CONFIGS {
         // Outside the reachable output range, including for all-zero rows.
         let mut y = vec![2147483647i32; rows];
-        gemv(w, x, &mut y, lanes);
+        execute(w, x, &mut y, tile, lanes);
         for row in 0..rows {
             assert_eq!(expected[row], y[row],
-                "family={family} case={case} k={k} lanes={lanes} row={row}");
+                "family={family} case={case} k={k} tile={tile} lanes={lanes} row={row}");
         }
     }
 }
@@ -201,6 +358,10 @@ fn check_kernels() {
         check_case(&w, &x, 3, 0, k);
         check_extremes(k);
         check_impulses(k);
+        for rows in 1..12 {
+            let dense = weights(rows * k, 29, true);
+            check_case(&dense, &x, rows, 4, rows);
+        }
     }
     for k in 65528..65537usize {
         check_extremes(k);
@@ -210,40 +371,45 @@ fn check_kernels() {
 }
 
 fn candidate(trial: usize, slot: usize) -> usize {
-    (trial + slot) % 4
+    (trial + slot) % 8
 }
 
 fn trial_input(k: usize, trial: usize) -> Vec<i8> {
-    assert!(trial < 16);
+    assert!(trial < 24);
     fixture(k, 5 + trial)
 }
 
-fn run_round(w: &[i8], m: usize, k: usize, trial: usize, timed: bool) -> [i128; 4] {
+fn run_round(w: &[i8], m: usize, k: usize, trial: usize, timed: bool) -> [i128; 8] {
     let x = trial_input(k, trial);
     let expected = oracle(w, &x, m);
-    let mut ns = [0i128; 4];
-    for slot in 0..4 {
+    let mut ns = [0i128; 8];
+    for slot in 0..8 {
         let index = candidate(trial, slot);
-        let lanes = 1usize << index;
+        let (tile, lanes) = CONFIGS[index];
         let mut y = vec![2147483647i32; m];
         if timed {
             let start = Instant::now();
-            gemv(w, &x, &mut y, lanes);
+            execute(w, &x, &mut y, tile, lanes);
             ns[index] = start.elapsed().as_nanos() as i128;
         } else {
-            gemv(w, &x, &mut y, lanes);
+            execute(w, &x, &mut y, tile, lanes);
         }
-        assert_eq!(expected, y, "m={m} k={k} trial={trial} lanes={lanes}");
+        if expected != y {
+            for row in 0..m {
+                assert_eq!(expected[row], y[row],
+                    "m={m} k={k} trial={trial} tile={tile} lanes={lanes} row={row}");
+            }
+        }
     }
     ns
 }
 
 // Score twice the median within-trial difference from the scalar kernel.
 // Duration nanoseconds and sums of two differences fit in signed i128.
-fn select_lanes(training: &[[i128; 4]; 8]) -> usize {
+fn select_config(training: &[[i128; 8]; 8]) -> (usize, usize) {
     let mut best = 0i128;
-    let mut lanes = 1usize;
-    for index in 1..4 {
+    let mut winner = 0;
+    for index in 1..8 {
         let mut delta = [0i128; 8];
         for t in 0..8 {
             delta[t] = training[t][index] - training[t][0];
@@ -252,10 +418,10 @@ fn select_lanes(training: &[[i128; 4]; 8]) -> usize {
         let score = delta[3] + delta[4];
         if score < best {
             best = score;
-            lanes = 1usize << index;
+            winner = index;
         }
     }
-    lanes
+    CONFIGS[winner]
 }
 
 // Peak requested vector payload: one weight matrix, one input,
@@ -285,31 +451,31 @@ fn weights(n: usize, seed: usize, projection: bool) -> Vec<i8> {
 
 fn measure_shape(m: usize, k: usize, projection: bool) {
     assert!(fits_workload(m, k), "workload exceeds bounds m={m} k={k}");
-    let mut training = [[0i128; 4]; 8];
+    let mut training = [[0i128; 8]; 8];
     {
         let w = weights(m * k, 13, projection);
-        for t in 12..16 {
+        for t in 16..24 {
             run_round(&w, m, k, t, false);
         }
         for t in 0..8 {
             training[t] = run_round(&w, m, k, t, true);
         }
     }
-    let selected = select_lanes(&training);
-    eprintln!("pick,{m},{k},{selected}");
+    let (tile, lanes) = select_config(&training);
+    eprintln!("pick,{m},{k},{tile},{lanes}");
     let w = weights(m * k, 29, projection);
-    let mut holdout = [[0i128; 4]; 4];
-    for t in 8..12 {
+    let mut holdout = [[0i128; 8]; 8];
+    for t in 8..16 {
         holdout[t - 8] = run_round(&w, m, k, t, true);
     }
 
-    for t in 0..12 {
+    for t in 0..16 {
         let ns = if t < 8 { training[t] } else { holdout[t - 8] };
-        for slot in 0..4 {
+        for slot in 0..8 {
             let index = candidate(t, slot);
-            let lanes = 1usize << index;
+            let (tile, lanes) = CONFIGS[index];
             let elapsed = ns[index];
-            println!("{m},{k},{t},{lanes},{elapsed}");
+            println!("{m},{k},{t},{tile},{lanes},{elapsed}");
         }
     }
 }

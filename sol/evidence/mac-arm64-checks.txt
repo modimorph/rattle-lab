@@ -1,0 +1,12 @@
+AVX2 unavailable
+Gemv oracle checks passed
+CSV completed 2026-12-18T20:15:01+00:00
+Darwin arm64
+27.0
+Apple M2 Pro
+Apple clang version 21.0.0 (clang-2100.3.34.2)
+Target: arm64-apple-darwin27.0.0
+Thread model: posix
+InstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin
+Compiler vectorization width 16, interleave count 2; arm64 auto emits sdot, scalar has no sdot/smull/smlal.
+x86_64 cross-build linked; disassembly contains vpmovsxbw and vpmaddwd. Runtime AVX2 unmeasured.

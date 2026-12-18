@@ -1,5 +1,21 @@
 # Local Rattle inference experiment · 2026-12-18
 
+## Bounded rectangular projections · 2026-12-18
+
+The kernel, adversarial preflight and tuner were already present. Added seven projections after the original six shapes in main.rt. The new m×k sequence is 256×768, 3072×768, 768×3072, 4096×1024, 1025×4099, 11008×4096 and 4096×11008. It includes expansion and contraction, an odd row count with a three-element 8-lane tail, and weight sizes from 192 KiB to 43 MiB. Cache residency was not measured.
+
+Before allocating, require positive m and k, k ≤ 65536 and m ≤ floor((50331648 − k)/(k + 8)). One live matrix, input, i32 oracle and i32 output request m×k + k + 8m bytes, at most 45,180,928 for these cases. The 48 MiB limit covers vector payload only. Training weights leave scope before holdout allocation. New weights use the high byte after each xorshift32 step (13, 17, 5), initialized to 13 for warmup/training and 29 for holdout. This avoids the legacy fixture's 2176-byte repetition in aligned rows. Inputs still use the periodic generator. Equal-sized matrices reuse streams across shapes.
+
+### Local evidence
+
+Darwin arm64, rustc 1.98.1 (48a229cea 2026-09-01), edition 2021, dialect line removed. No rattle on PATH. The inspected ../results/bootstrap.log ended at antt-cli compilation. No Linux Rattle result for this revision. Seed and operational files unchanged.
+
+- Debug and optimized Rust passed 9/9 tests each. Tested the budget boundary for every k from 1 through 65536 against u128 arithmetic, invalid sizes including wrapping dimensions, both weight seeds, 34 distinct 4096-byte rows per seed, and guarded nine-row outputs against a separate i64 dot product at all six projection widths.
+- Optimized Rust exited 0 after preflight and 208 warmup, 416 training and 208 holdout calls with oracle checks. Saved evidence/darwin-rust-projections.csv and .picks. replay.rs verified 624 ordered timings and 13 selections (2, 8, then eleven 1s). The first 288 keys matched ../results/mac-rust.csv via cmp. Archived tuner evidence passed with --legacy. Legacy select.py only handles the old six shapes and uses different scoring.
+- Final run child ru_maxrss was 58,572,800 bytes via Python resource.getrusage on Darwin. No zero durations in the saved run. An earlier run had 13 zero readings at 17×1 and picks varied across runs. No timing conclusion.
+- Replay exited 101 for a six-shape prefix in full mode, a full run in legacy mode and changing the first projection's m from 256 to 257. A disposable optimized copy incremented the last output at 1025×4099, trial 8, lane 8. It exited 101 at row 1024 (453265 vs 453266) after 480 CSV rows. The failed shape emitted only its pick. Replaced full-vector mismatch dumps with first-row diagnostics and repeated the fault check.
+- Local harness issues resolved during testing. macOS time -l exited 1 on denied kern.clockrate after the program emitted all rows. Reran directly. Python imported local select.py instead of stdlib select, so used python3 -I. zsh rejected assignment to read-only status, retried with rc. SDK lookup warned about file events and cache access, builds succeeded.
+
 ## Native tuner · 2026-12-18
 
 main.rt now runs four untimed warmup rounds (IDs 12–15), eight training rounds (0–7) and four held-out rounds (8–11) per shape. All four lanes share each round's data and occupy each position once per four rounds. Inputs use fixture seeds 5 + ID. Warmup and training use weight seed 13. The immutable pick goes to stderr before generating holdout weights with seed 29. These are disjoint deterministic fixtures from the same generator, not independent workload samples.
@@ -61,13 +77,14 @@ rustc --edition 2021 -O "$d/main.rs" -o "$d/test"
 "$d/test" > "$d/out.csv" 2> "$d/picks"
 rustc --edition 2021 -O replay.rs -o "$d/replay"
 "$d/replay" "$d/out.csv" "$d/picks"
-"$d/replay" evidence/darwin-rust-tuner.csv evidence/darwin-rust-tuner.picks
-cut -d, -f1-4 "$d/out.csv" > "$d/keys"
+"$d/replay" evidence/darwin-rust-tuner.csv evidence/darwin-rust-tuner.picks --legacy
+"$d/replay" evidence/darwin-rust-projections.csv evidence/darwin-rust-projections.picks
+head -n 288 "$d/out.csv" | cut -d, -f1-4 > "$d/keys"
 cut -d, -f1-4 ../results/mac-rust.csv | cmp - "$d/keys"
 ```
 
 ## Next priorities
 
-1. Extend to rectangular projections with an explicit memory budget. Preserve replay of the current six shapes and update the verifier for new cases.
+1. Add native row tiling candidates, including incomplete tiles. Check odd shapes and memory bounds against the oracle. Extend replay to track tile and lane choices.
 2. Check native dialect compatibility when Linux output becomes available, especially i128, sorting and stderr. Keep seed evidence separate.
 3. Address zero-duration samples with checked batching and optimizer controls before interpreting timings. Audit fixture correlations and holdout isolation.

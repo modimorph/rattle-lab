@@ -1,0 +1,224 @@
+#![dialect(Rust)]
+use std::time::Instant;
+
+#[inline(never)]
+fn scalar(w: &[i8], x: &[i8], y: &mut [i32]) {
+    let k = x.len();
+    assert!(k > 0 && k <= 65536 && w.len() == k*y.len());
+    for r in 0..y.len() {
+        let mut sum = 0i32;
+        for j in 0..k {
+            sum += w[r*k+j] as i32 * x[j] as i32;
+        }
+        y[r] = sum;
+    }
+}
+
+#[inline(never)]
+fn tile4(w: &[i8], x: &[i8], y: &mut [i32]) {
+    let k = x.len();
+    assert!(k > 0 && k <= 65536 && w.len() == k*y.len());
+    let mut r = 0;
+    while r+4 <= y.len() {
+        let rows = &w[r*k..(r+4)*k];
+        let mut a = 0i32;
+        let mut b = 0i32;
+        let mut c = 0i32;
+        let mut d = 0i32;
+        for j in 0..k {
+            let v = x[j] as i32;
+            a += rows[j] as i32 * v;
+            b += rows[k+j] as i32 * v;
+            c += rows[2*k+j] as i32 * v;
+            d += rows[3*k+j] as i32 * v;
+        }
+        y[r] = a;
+        y[r+1] = b;
+        y[r+2] = c;
+        y[r+3] = d;
+        r += 4;
+    }
+    if r < y.len() {
+        scalar(&w[r*k..], x, &mut y[r..]);
+    }
+}
+
+fn data(n: usize, seed: usize) -> Vec<i8> {
+    let mut state = seed;
+    let mut out = Vec::new();
+    for _i in 0..n {
+        state = (state*48271) % 2147483647;
+        out.push(state as i8);
+    }
+    out
+}
+
+#[inline(never)]
+fn split2(w: &[i8], x: &[i8], y: &mut [i32]) {
+    let k = x.len();
+    assert!(k > 0 && k <= 65536 && w.len() == k*y.len());
+    let mut r = 0;
+    while r+2 <= y.len() {
+        let row0 = &w[(r+0)*k..(r+1)*k];
+        let mut a0 = 0i32;
+        let row1 = &w[(r+1)*k..(r+2)*k];
+        let mut a1 = 0i32;
+        for j in 0..k {
+            let v = x[j] as i32;
+            a0 += row0[j] as i32 * v;
+            a1 += row1[j] as i32 * v;
+        }
+        y[r+0] = a0;
+        y[r+1] = a1;
+        r += 2;
+    }
+    if r < y.len() { scalar(&w[r*k..], x, &mut y[r..]); }
+}
+
+#[inline(never)]
+fn split4(w: &[i8], x: &[i8], y: &mut [i32]) {
+    let k = x.len();
+    assert!(k > 0 && k <= 65536 && w.len() == k*y.len());
+    let mut r = 0;
+    while r+4 <= y.len() {
+        let row0 = &w[(r+0)*k..(r+1)*k];
+        let mut a0 = 0i32;
+        let row1 = &w[(r+1)*k..(r+2)*k];
+        let mut a1 = 0i32;
+        let row2 = &w[(r+2)*k..(r+3)*k];
+        let mut a2 = 0i32;
+        let row3 = &w[(r+3)*k..(r+4)*k];
+        let mut a3 = 0i32;
+        for j in 0..k {
+            let v = x[j] as i32;
+            a0 += row0[j] as i32 * v;
+            a1 += row1[j] as i32 * v;
+            a2 += row2[j] as i32 * v;
+            a3 += row3[j] as i32 * v;
+        }
+        y[r+0] = a0;
+        y[r+1] = a1;
+        y[r+2] = a2;
+        y[r+3] = a3;
+        r += 4;
+    }
+    if r < y.len() { scalar(&w[r*k..], x, &mut y[r..]); }
+}
+
+#[inline(never)]
+fn split8(w: &[i8], x: &[i8], y: &mut [i32]) {
+    let k = x.len();
+    assert!(k > 0 && k <= 65536 && w.len() == k*y.len());
+    let mut r = 0;
+    while r+8 <= y.len() {
+        let row0 = &w[(r+0)*k..(r+1)*k];
+        let mut a0 = 0i32;
+        let row1 = &w[(r+1)*k..(r+2)*k];
+        let mut a1 = 0i32;
+        let row2 = &w[(r+2)*k..(r+3)*k];
+        let mut a2 = 0i32;
+        let row3 = &w[(r+3)*k..(r+4)*k];
+        let mut a3 = 0i32;
+        let row4 = &w[(r+4)*k..(r+5)*k];
+        let mut a4 = 0i32;
+        let row5 = &w[(r+5)*k..(r+6)*k];
+        let mut a5 = 0i32;
+        let row6 = &w[(r+6)*k..(r+7)*k];
+        let mut a6 = 0i32;
+        let row7 = &w[(r+7)*k..(r+8)*k];
+        let mut a7 = 0i32;
+        for j in 0..k {
+            let v = x[j] as i32;
+            a0 += row0[j] as i32 * v;
+            a1 += row1[j] as i32 * v;
+            a2 += row2[j] as i32 * v;
+            a3 += row3[j] as i32 * v;
+            a4 += row4[j] as i32 * v;
+            a5 += row5[j] as i32 * v;
+            a6 += row6[j] as i32 * v;
+            a7 += row7[j] as i32 * v;
+        }
+        y[r+0] = a0;
+        y[r+1] = a1;
+        y[r+2] = a2;
+        y[r+3] = a3;
+        y[r+4] = a4;
+        y[r+5] = a5;
+        y[r+6] = a6;
+        y[r+7] = a7;
+        r += 8;
+    }
+    if r < y.len() { scalar(&w[r*k..], x, &mut y[r..]); }
+}
+
+fn run(id: usize, w: &[i8], x: &[i8], y: &mut [i32]) {
+    if id == 0 { scalar(w,x,y); }
+    else if id == 1 { tile4(w,x,y); }
+    else if id == 2 { split2(w,x,y); }
+    else if id == 3 { split4(w,x,y); }
+    else { split8(w,x,y); }
+}
+
+fn main() {
+    for m in 0..16usize {
+        for k in [1usize,17,65536] {
+            let w = vec![-128i8; m*k];
+            let x = vec![-128i8; k];
+            for id in 0..5usize {
+                let mut y = vec![0i32; m];
+                run(id,&w,&x,&mut y);
+                assert_eq!(y,vec![16384i32*k as i32; m]);
+            }
+        }
+    }
+    for m in [1024usize,1539] {
+        let k = if m == 1024 { 4096usize } else { 5123usize };
+        let mut winner = 2usize;
+        let mut times = [[0usize; 20]; 5];
+        let mut y = vec![0i32; m];
+        for phase in 0..4usize {
+            let w = data(m*k, 157+phase*537);
+            let n = if phase == 0 { 5usize } else { 3usize };
+            let trials = if phase == 0 { 25usize } else { 21usize };
+            for t in 0..trials {
+                let x = data(k, 1033+phase*79+t);
+                let mut expected = Vec::new();
+                for r in 0..m {
+                    let mut sum = 0i64;
+                    for j in 0..k {
+                        sum += x[j] as i64 * w[r*k+j] as i64;
+                    }
+                    expected.push(sum as i32);
+                }
+                for pos in 0..n {
+                    let order = if (t/n)%2 == 0 { pos } else { n-1-pos };
+                    let slot = (order+t)%n;
+                    let id = if phase > 0 && slot == 2 { winner } else { slot };
+                    for i in 0..m { y[i] = expected[i]+1; }
+                    let start = Instant::now();
+                    run(id,&w,&x,&mut y);
+                    let ns = start.elapsed().as_nanos() as usize;
+                    assert_eq!(expected,y);
+                    if phase == 0 && t >= n { times[id][t-n] = ns; }
+                    println!("{m},{k},{phase},{t},{pos},{id},{ns}");
+                }
+            }
+            if phase == 0 {
+                let mut best = usize::MAX;
+                for id in 2..5usize {
+                    for i in 1..20usize {
+                        let v = times[id][i];
+                        let mut j = i;
+                        while j > 0 && times[id][j-1] > v {
+                            times[id][j] = times[id][j-1];
+                            j -= 1;
+                        }
+                        times[id][j] = v;
+                    }
+                    let score = times[id][9]+times[id][10];
+                    if score < best { best = score; winner = id; }
+                }
+            }
+        }
+    }
+}

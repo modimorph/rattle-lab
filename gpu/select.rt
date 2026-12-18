@@ -1,0 +1,41 @@
+#![dialect(Rust)]
+// select.sh replaces the following initializer with validated phase-zero rows.
+// Each row contains shape index, method, trial and batch mean nanoseconds.
+const TRAIN: [[usize; 4]; 300] = /*TRAIN*/ [[0; 4]; 300];
+
+fn main() {
+    let mut times = [[[0usize; 20]; 5]; 3];
+    for i in 0..300usize {
+        let row = TRAIN[i];
+        let shape = row[0];
+        let method = row[1];
+        let trial = row[2];
+        assert!(row[3] > 0 && row[3] <= 1000000000000usize);
+        assert!(times[shape][method][trial] == 0);
+        times[shape][method][trial] = row[3];
+    }
+    for shape in 0..3usize {
+        let mut winner = 0usize;
+        let mut best = 2000000000001usize;
+        for method in 1..5usize {
+            let mut values = times[shape][method];
+            for i in 1..20usize {
+                let value = values[i];
+                let mut j = i;
+                while j > 0 && values[j-1] > value {
+                    values[j] = values[j-1];
+                    j -= 1;
+                }
+                values[j] = value;
+            }
+            let score = values[9]+values[10];
+            if score < best {
+                winner = method;
+                best = score;
+            }
+        }
+        let m = if shape == 0 { 1024usize } else if shape == 1 { 1027usize } else { 4096usize };
+        let k = if shape == 1 { 4097usize } else { 4096usize };
+        println!("{m},{k},{winner},{best}");
+    }
+}
