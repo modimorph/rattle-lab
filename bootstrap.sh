@@ -13,7 +13,7 @@ if ! test -d upstream/.git; then git clone --depth 1 https://github.com/anthropi
 cd upstream
 test "$(git rev-parse HEAD)" = "$rev" || { git fetch --depth 1 origin "$rev"; git checkout --detach "$rev"; }
 cd rattle
-rustup target add x86_64-unknown-linux-musl
+rustup target add --toolchain nightly-2026-08-15 x86_64-unknown-linux-musl
 nice -n 10 timeout 6h bash bootstrap.sh
 cmp build/stage4/rattle build/stage5/rattle
 sha256sum build/rattle
