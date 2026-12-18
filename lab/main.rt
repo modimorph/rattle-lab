@@ -1,0 +1,59 @@
+#![dialect(Rust)]
+use std::time::Instant;
+
+#[inline(never)]
+fn gemv(w: &[i8], x: &[i8], y: &mut [i32], lanes: usize) {
+    let k = x.len();
+    assert!(k > 0 && k <= 65536 && w.len() == k * y.len());
+    for row in 0..y.len() {
+        let mut acc = [0i32; 8];
+        let mut i = 0;
+        while i + lanes <= k {
+            for j in 0..lanes {
+                acc[j] += w[row*k+i+j] as i32 * x[i+j] as i32;
+            }
+            i += lanes;
+        }
+        while i < k {
+            acc[0] += w[row*k+i] as i32 * x[i] as i32;
+            i += 1;
+        }
+        y[row] = acc.iter().sum();
+    }
+}
+
+fn fixture(n: usize, seed: usize) -> Vec<i8> {
+    let mut v = Vec::new();
+    for i in 0..n {
+        v.push(((i*73 + i/17 + seed*37) % 256) as i8);
+    }
+    v
+}
+
+fn main() {
+    for k in [1usize, 7, 31, 257, 1024, 4096] {
+        let m = if k < 1000 { 17 } else { 1024 };
+        let w = fixture(m*k, 13);
+        let mut x = fixture(k, 5);
+        let mut y = vec![0i32; m];
+        for trial in 0..12usize {
+            x[0] = (trial*23) as i8;
+            let mut expected = Vec::new();
+            for r in 0..m {
+                let mut total = 0i64;
+                for c in 0..k {
+                    total += i64::from(x[c]) * i64::from(w[r*k+c]);
+                }
+                expected.push(total as i32);
+            }
+            for index in 0..4 {
+                let lanes = 1usize << ((index+trial)%4);
+                let start = Instant::now();
+                gemv(&w, &x, &mut y, lanes);
+                let elapsed = start.elapsed().as_nanos();
+                assert_eq!(expected, y);
+                println!("{m},{k},{trial},{lanes},{elapsed}");
+            }
+        }
+    }
+}
