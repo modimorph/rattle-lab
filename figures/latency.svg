@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1000" viewBox="0 0 1440 1000"><rect width="1440" height="1000" fill="#10191C"/>
+<rect x="68" y="62" width="6" height="14" fill="#74E5BC"/>
+<rect x="78" y="52" width="6" height="24" fill="#74E5BC"/>
+<rect x="88" y="41" width="6" height="35" fill="#74E5BC"/>
+<rect x="98" y="54" width="6" height="22" fill="#74E5BC"/>
+<text x="126" y="73" fill="#74E5BC" font-family="Menlo" font-size="24" font-weight="600" text-anchor="start">MODIMORPH   /   KERNEL LAB</text>
+<text x="1370" y="73" fill="#B5C5C8" font-family="Menlo" font-size="23" font-weight="500" text-anchor="end">CPU BENCHMARK     01</text>
+<path d="M68 104L1372 104" stroke="#39484D" stroke-width="2"/>
+<text x="65" y="194" fill="#F7F6ED" font-family="Helvetica Neue" font-size="85" font-weight="700" text-anchor="start">Rattle vs Rust</text>
+<text x="68" y="249" fill="#B5C5C8" font-family="Helvetica Neue" font-size="33" font-weight="500" text-anchor="start">1,024 × 4,096  ·  INT8 matrix–vector multiply</text>
+<text x="1372" y="193" fill="#FFA16F" font-family="Helvetica Neue" font-size="83" font-weight="700" text-anchor="end">2.63×</text>
+<text x="1372" y="245" fill="#B5C5C8" font-family="Helvetica Neue" font-size="29" font-weight="500" text-anchor="end">Rattle / Rust latency</text>
+<text x="68" y="323" fill="#F7F6ED" font-family="Helvetica Neue" font-size="29" font-weight="600" text-anchor="start">Median latency (ms)</text>
+<text x="1370" y="323" fill="#B5C5C8" font-family="Helvetica Neue" font-size="26" font-weight="500" text-anchor="end">Lower is better</text>
+<path d="M250 355L250 571" stroke="#39484D" stroke-width="2"/>
+<text x="250" y="613" fill="#B5C5C8" font-family="Menlo" font-size="23" font-weight="400" text-anchor="middle">0.00</text>
+<path d="M406 355L406 571" stroke="#39484D" stroke-width="2"/>
+<text x="406" y="613" fill="#B5C5C8" font-family="Menlo" font-size="23" font-weight="400" text-anchor="middle">0.25</text>
+<path d="M562 355L562 571" stroke="#39484D" stroke-width="2"/>
+<text x="562" y="613" fill="#B5C5C8" font-family="Menlo" font-size="23" font-weight="400" text-anchor="middle">0.50</text>
+<path d="M718 355L718 571" stroke="#39484D" stroke-width="2"/>
+<text x="718" y="613" fill="#B5C5C8" font-family="Menlo" font-size="23" font-weight="400" text-anchor="middle">0.75</text>
+<path d="M874 355L874 571" stroke="#39484D" stroke-width="2"/>
+<text x="874" y="613" fill="#B5C5C8" font-family="Menlo" font-size="23" font-weight="400" text-anchor="middle">1.00</text>
+<path d="M1030 355L1030 571" stroke="#39484D" stroke-width="2"/>
+<text x="1030" y="613" fill="#B5C5C8" font-family="Menlo" font-size="23" font-weight="400" text-anchor="middle">1.25</text>
+<path d="M1186 355L1186 571" stroke="#39484D" stroke-width="2"/>
+<text x="1186" y="613" fill="#B5C5C8" font-family="Menlo" font-size="23" font-weight="400" text-anchor="middle">1.50</text>
+<text x="68" y="418" fill="#F7F6ED" font-family="Helvetica Neue" font-size="39" font-weight="650" text-anchor="start">Rust</text>
+<rect x="250" y="374" width="310.82064" height="64" rx="5" fill="#74E5BC"/>
+<text x="1370" y="419" fill="#74E5BC" font-family="Menlo" font-size="43" font-weight="700" text-anchor="end">0.498</text>
+<text x="68" y="528" fill="#F7F6ED" font-family="Helvetica Neue" font-size="39" font-weight="650" text-anchor="start">Rattle</text>
+<rect x="250" y="484" width="816.1208640000001" height="64" rx="5" fill="#FFA16F"/>
+<text x="1370" y="529" fill="#FFA16F" font-family="Menlo" font-size="43" font-weight="700" text-anchor="end">1.308</text>
+<path d="M68 655L1372 655" stroke="#39484D" stroke-width="2"/>
+<text x="68" y="713" fill="#B5C5C8" font-family="Menlo" font-size="26" font-weight="500" text-anchor="start">Held-out runs (ms)</text>
+<text x="532" y="713" fill="#B5C5C8" font-family="Menlo" font-size="26" font-weight="500" text-anchor="middle">01</text>
+<text x="793" y="713" fill="#B5C5C8" font-family="Menlo" font-size="26" font-weight="500" text-anchor="middle">02</text>
+<text x="1054" y="713" fill="#B5C5C8" font-family="Menlo" font-size="26" font-weight="500" text-anchor="middle">03</text>
+<text x="1315" y="713" fill="#B5C5C8" font-family="Menlo" font-size="26" font-weight="500" text-anchor="middle">04</text>
+<text x="68" y="772" fill="#74E5BC" font-family="Helvetica Neue" font-size="30" font-weight="600" text-anchor="start">Rust</text>
+<text x="532" y="772" fill="#F7F6ED" font-family="Menlo" font-size="30" font-weight="500" text-anchor="middle">0.4818</text>
+<text x="793" y="772" fill="#F7F6ED" font-family="Menlo" font-size="30" font-weight="500" text-anchor="middle">0.4970</text>
+<text x="1054" y="772" fill="#F7F6ED" font-family="Menlo" font-size="30" font-weight="500" text-anchor="middle">0.5029</text>
+<text x="1315" y="772" fill="#F7F6ED" font-family="Menlo" font-size="30" font-weight="500" text-anchor="middle">0.4992</text>
+<text x="68" y="826" fill="#FFA16F" font-family="Helvetica Neue" font-size="30" font-weight="600" text-anchor="start">Rattle</text>
+<text x="532" y="826" fill="#F7F6ED" font-family="Menlo" font-size="30" font-weight="500" text-anchor="middle">1.3158</text>
+<text x="793" y="826" fill="#F7F6ED" font-family="Menlo" font-size="30" font-weight="500" text-anchor="middle">1.2999</text>
+<text x="1054" y="826" fill="#F7F6ED" font-family="Menlo" font-size="30" font-weight="500" text-anchor="middle">1.2886</text>
+<text x="1315" y="826" fill="#F7F6ED" font-family="Menlo" font-size="30" font-weight="500" text-anchor="middle">1.4147</text>
+<path d="M68 866L1372 866" stroke="#39484D" stroke-width="2"/>
+<text x="68" y="921" fill="#B5C5C8" font-family="Helvetica Neue" font-size="26" font-weight="500" text-anchor="start">Intel Core i9-14900K  ·  WSL2  ·  Rattle -O3 (unproved)  ·  rustc -O</text>
+<text x="68" y="965" fill="#B5C5C8" font-family="Helvetica Neue" font-size="25" font-weight="500" text-anchor="start">Each compiler used its best training width. Both passed 288 of 288 checks.</text>
+</svg>
