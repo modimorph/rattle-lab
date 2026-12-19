@@ -2,6 +2,19 @@
 
 This experiment measures signed INT8 matrix-vector products with INT32 outputs against INT64 reference calculations. The PC handles all compilation and benchmarks. The Mac coordinates the experiments. Every runtime has separate evidence.
 
+## Native Rattle vs Rust
+
+**Rattle compiled and ran. Rust won this CPU test.** On the i9-14900K under WSL2, each build completed 288 timed INT8 matrix-vector calls with INT64 reference checks. For 1024 × 4096, the tuner selected 8 accumulators for Rattle and 1 for Rust. Median held-out latency was **1.308 ms for Rattle and 0.498 ms for Rust**. Rattle took 2.63× as long. Four held-out trials per build, synthetic inputs, sequential runs and different compiler defaults limit the conclusion to this experiment.
+
+The [59-line seed](seed/main.rt) starts with `#![dialect(Rust)]`. The [Rust runner](seed/smoke.sh) removes that line and builds the rest with rustc -O. The [native runner](seed/native.sh) uses Rattle -O3 --unproved. Rattle bootstrap stages 4 and 5 matched byte for byte at upstream commit 3237c1496bb7566637d2bacf51c67d8c984d4e56. No formal verification was run on these kernels.
+
+[Raw Rattle timings](evidence/linux-rattle.csv) · [Raw Rust timings](evidence/linux-rust.csv)
+
+```sh
+python3 seed/select.py evidence/linux-rattle.csv
+python3 seed/select.py evidence/linux-rust.csv
+```
+
 ## First PC measurements
 
 The RTX 4090 pilot uses PyTorch 2.8.0+cu128 and Triton 3.4.0. Training selects one of four Triton configurations using twenty batches per candidate. Three new matrices contribute twelve held-out pairs each. A batch measures twenty calls using CUDA events, with inputs resident on the GPU. Results include possible gaps between launches. The eager baseline casts, multiplies and reduces the data in separate operations. It is not an optimized vendor GEMV.
